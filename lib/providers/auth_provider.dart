@@ -90,6 +90,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     } on AuthException catch (e) {
       _incrementAttempts();
       switch (e.code) {
+        case 'CREDENCIALES_INCORRECTAS':
+          return 'Usuario o contraseña incorrectos.';
         case 'PERFIL_NO_AUTORIZADO':
           return 'Acceso restringido a instaladores (coach/colaborador).';
         case 'CUENTA_BLOQUEADA':

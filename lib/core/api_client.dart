@@ -10,7 +10,17 @@ import 'secure_storage.dart';
 const String _devBaseUrl = 'https://dev.e-plataforma.com/api/v2/mobile';
 const String _prodBaseUrl = 'https://e-plataforma.com/api/v2/mobile';
 
-String get apiBaseUrl => kDebugMode ? _devBaseUrl : _prodBaseUrl;
+/// Entorno forzado al compilar: `--dart-define=EVORA_ENV=dev` (o `prod`).
+/// Permite generar una APK de release que hable con DEV (p. ej. la que se sube
+/// al servidor dev para pruebas). Sin el define, se mantiene el comportamiento
+/// de siempre: debug -> DEV, release -> PRODUCCION.
+const String _envOverride = String.fromEnvironment('EVORA_ENV');
+
+String get apiBaseUrl {
+  if (_envOverride == 'dev') return _devBaseUrl;
+  if (_envOverride == 'prod') return _prodBaseUrl;
+  return kDebugMode ? _devBaseUrl : _prodBaseUrl;
+}
 
 const int _timeoutMs = 15000;
 const int _maxRetries = 2;
@@ -64,7 +74,8 @@ Dio _createClient() {
       }
 
       // 429: Rate limit → esperar y reintentar
-      if (response?.statusCode == 429) {
+      // (No en login: reintentar reenviaría la contraseña y sumaría intentos fallidos.)
+      if (response?.statusCode == 429 && !requestPath.contains('/auth/login')) {
         final retryAfter =
             int.tryParse(response?.headers.value('retry-after') ?? '') ?? 5;
         await Future.delayed(Duration(seconds: retryAfter));

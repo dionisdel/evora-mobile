@@ -43,6 +43,11 @@ class AuthService {
         user: user,
       );
     } on DioException catch (e) {
+      // 401: usuario o contraseña incorrectos. Antes se relanzaba y la pantalla
+      // mostraba "Error de conexión", que parecía un fallo de red.
+      if (e.response?.statusCode == 401) {
+        throw AuthException('CREDENCIALES_INCORRECTAS');
+      }
       if (e.response?.statusCode == 403) {
         final msg = e.response?.data?['error']?['message'] as String? ?? '';
         if (msg.contains('deshabilitada')) {
