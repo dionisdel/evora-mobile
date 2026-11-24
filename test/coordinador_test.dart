@@ -14,10 +14,10 @@ void main() {
 
   test('FichaResponse lee mostrar_auditoria y auditoria', () {
     final r = FichaResponse.fromJson({
-      'ficha': {},
+      'ficha': <String, dynamic>{},
       'exists': true,
       'legacy': false,
-      'cuestionario': {'preguntas': []},
+      'cuestionario': <String, dynamic>{'preguntas': []},
       'respuestas': [],
       'mostrar_auditoria': true,
       'auditoria': {'baldas_lrp': 3, 'presencia_marcas_loreal': ['Vichy']},
@@ -27,7 +27,7 @@ void main() {
   });
 
   test('sin los campos nuevos no se muestra auditoria (coach/colaborador)', () {
-    final r = FichaResponse.fromJson({'ficha': {}, 'exists': false});
+    final r = FichaResponse.fromJson({'ficha': <String, dynamic>{}, 'exists': false});
     expect(r.mostrarAuditoria, isFalse);
     expect(r.auditoria, isNull);
   });
