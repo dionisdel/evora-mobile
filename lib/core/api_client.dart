@@ -22,6 +22,9 @@ String get apiBaseUrl {
   return kDebugMode ? _devBaseUrl : _prodBaseUrl;
 }
 
+/// URL de la plataforma web (misma elección de entorno que la API).
+String get webBaseUrl => apiBaseUrl.replaceFirst('/api/v2/mobile', '');
+
 const int _timeoutMs = 15000;
 const int _maxRetries = 2;
 const int _retryDelayMs = 2000;

@@ -7,6 +7,10 @@ class FichaResponse {
   final Map<String, dynamic>? cuestionario;
   final Map<String, dynamic>? respuestas;
 
+  /// Auditoría de presencia de marca (solo coordinador de L'Oréal).
+  final bool mostrarAuditoria;
+  final Map<String, dynamic>? auditoria;
+
   const FichaResponse({
     required this.ficha,
     required this.exists,
@@ -14,6 +18,8 @@ class FichaResponse {
     this.isDynamic = false,
     this.cuestionario,
     this.respuestas,
+    this.mostrarAuditoria = false,
+    this.auditoria,
   });
 
   factory FichaResponse.fromJson(Map<String, dynamic> json) {
@@ -37,6 +43,10 @@ class FichaResponse {
       isDynamic: isDynamic,
       cuestionario: isDynamic ? json['cuestionario'] as Map<String, dynamic>? : null,
       respuestas: respuestas,
+      mostrarAuditoria: json['mostrar_auditoria'] == true,
+      auditoria: json['auditoria'] is Map
+          ? Map<String, dynamic>.from(json['auditoria'] as Map)
+          : null,
     );
   }
 }

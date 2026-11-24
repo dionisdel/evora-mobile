@@ -93,7 +93,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         case 'CREDENCIALES_INCORRECTAS':
           return 'Usuario o contraseña incorrectos.';
         case 'PERFIL_NO_AUTORIZADO':
-          return 'Acceso restringido a instaladores (coach/colaborador).';
+          return 'Acceso restringido a coach, colaborador o coordinador.';
         case 'CUENTA_BLOQUEADA':
           return 'Tu cuenta está deshabilitada. Contacta al administrador.';
         case 'DEMASIADOS_INTENTOS':

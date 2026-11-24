@@ -33,6 +33,16 @@ class _CuestionarioScreenState extends State<CuestionarioScreen> {
   List<dynamic> _preguntas = [];
   Map<String, dynamic> _respuestas = {}; // pregunta_id → {valor, valor_json, campo_abierto}
 
+  // Auditoría de presencia de marca (solo coordinador de L'Oréal) — Tarea 105
+  bool _mostrarAuditoria = false;
+  Map<String, dynamic> _auditoria = {};
+  static const _presenciaLoreal = ['CeraVe', 'La Roche-Posay', 'Vichy', 'Dercos', 'Skinceuticals'];
+  static const _marcasEscaparate = [
+    'Cerave', 'La Roche-Posay', 'Vichy', 'Roger Gallet', 'Skinceuticals', 'Dercos',
+    'ISDIN', 'Avene', 'Cantabria LABS', 'Sesderma', 'Caudalie', 'Eucerin', 'Bioderma',
+    'Dermofarm', 'Sensilis', 'Otras',
+  ];
+
   final Map<String, TextEditingController> _textControllers = {};
 
   @override
@@ -68,6 +78,8 @@ class _CuestionarioScreenState extends State<CuestionarioScreen> {
         _ficha = Map<String, dynamic>.from(response.ficha);
         _tipoInstalacion = response.tipoInstalacion;
         _isDynamic = response.isDynamic;
+        _mostrarAuditoria = response.mostrarAuditoria;
+        _auditoria = Map<String, dynamic>.from(response.auditoria ?? {});
 
         if (_isDynamic && response.cuestionario != null) {
           _preguntas = (response.cuestionario!['preguntas'] as List<dynamic>?) ?? [];
@@ -187,10 +199,47 @@ class _CuestionarioScreenState extends State<CuestionarioScreen> {
         },
         'respuestas': respList,
         'validar': validar,
+        if (_mostrarAuditoria) 'campos_auditoria': _auditoriaBody(),
       };
     } else {
-      return {...?_ficha, 'validar': validar};
+      return {
+        ...?_ficha,
+        'validar': validar,
+        if (_mostrarAuditoria) 'campos_auditoria': _auditoriaBody(),
+      };
     }
+  }
+
+  /// Campos de la auditoría con las mismas claves que usa la web.
+  Map<String, dynamic> _auditoriaBody() {
+    String? txt(String k) {
+      final v = _auditoria[k]?.toString().trim() ?? '';
+      return v.isEmpty ? null : v;
+    }
+
+    return {
+      'presencia_marcas_loreal': _audLista('presencia_marcas_loreal'),
+      'baldas_lrp': txt('baldas_lrp'),
+      'tiene_merchandising_vichy': txt('tiene_merchandising_vichy'),
+      'baldas_vichy': txt('baldas_vichy'),
+      'tiene_merchandising_cerave': txt('tiene_merchandising_cerave'),
+      'baldas_cerave': txt('baldas_cerave'),
+      'num_escaparates': txt('num_escaparates'),
+      'marcas_escaparate': _audLista('marcas_escaparate'),
+      'marcas_escaparate_otras': txt('marcas_escaparate_otras'),
+    };
+  }
+
+  void _setAud(String k, dynamic v) {
+    setState(() {
+      _auditoria[k] = v;
+      _hasChanges = true;
+    });
+  }
+
+  List<String> _audLista(String k) {
+    final v = _auditoria[k];
+    return v is List ? v.map((e) => e.toString()).toList() : <String>[];
   }
 
   void _showSnackBar(String msg, {bool isError = false}) {
@@ -238,7 +287,10 @@ class _CuestionarioScreenState extends State<CuestionarioScreen> {
             // Body
             Expanded(child: SingleChildScrollView(
               padding: const EdgeInsets.all(12),
-              child: _isDynamic ? _buildDynamicForm(isValidated) : _buildLegacyForm(isValidated),
+              child: Column(children: [
+                _isDynamic ? _buildDynamicForm(isValidated) : _buildLegacyForm(isValidated),
+                if (_mostrarAuditoria) _buildAuditoria(isValidated),
+              ]),
             )),
             // Footer
             if (!isValidated) _buildFooter(hasAnswer),
@@ -552,6 +604,126 @@ class _CuestionarioScreenState extends State<CuestionarioScreen> {
         ]),
       ),
     );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // AUDITORÍA DE PRESENCIA DE MARCA (coordinador, L'Oréal) — bloque fijo
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  Widget _buildAuditoria(bool disabled) {
+    final vichy = _auditoria['tiene_merchandising_vichy']?.toString();
+    final cerave = _auditoria['tiene_merchandising_cerave']?.toString();
+    final nEsc = int.tryParse(_auditoria['num_escaparates']?.toString() ?? '') ?? 0;
+    final escSel = _audLista('marcas_escaparate');
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(children: [
+        _SectionCard(title: 'PRESENCIA MARCAS LDB (Opcional)', children: [
+          _audLabel("1. Presencia de Marcas L'Oréal:"),
+          _audChips('presencia_marcas_loreal', _presenciaLoreal, disabled),
+          const SizedBox(height: 12),
+          _audLabel('2. Cuántas baldas tiene el lineal de La Roche-Posay'),
+          _audNumber('baldas_lrp', disabled),
+          const SizedBox(height: 12),
+          _audLabel('3. ¿Tiene merchandising de Vichy?'),
+          _audSiNo('tiene_merchandising_vichy', vichy, disabled),
+          if (vichy == 'si') ...[
+            const SizedBox(height: 12),
+            _audLabel('4. Cuántas baldas tiene Vichy'),
+            _audNumber('baldas_vichy', disabled),
+          ],
+          const SizedBox(height: 12),
+          _audLabel('5. ¿Tiene merchandising de CeraVe?'),
+          _audSiNo('tiene_merchandising_cerave', cerave, disabled),
+          if (cerave == 'si') ...[
+            const SizedBox(height: 12),
+            _audLabel('6. Cuántas baldas tiene CeraVe'),
+            _audNumber('baldas_cerave', disabled),
+          ],
+        ]),
+        const SizedBox(height: 12),
+        _SectionCard(title: 'COMPETENCIA (Opcional)', children: [
+          _audLabel('7. ¿Cuántos escaparates tiene la farmacia?'),
+          _audNumber('num_escaparates', disabled),
+          if (nEsc > 0) ...[
+            const SizedBox(height: 12),
+            _audLabel('8. ¿Qué Marcas están en el escaparate?'),
+            _audChips('marcas_escaparate', _marcasEscaparate, disabled),
+            if (escSel.contains('Otras')) ...[
+              const SizedBox(height: 10),
+              _audLabel('Especifique otras marcas'),
+              _audText('marcas_escaparate_otras', disabled),
+            ],
+          ],
+        ]),
+      ]),
+    );
+  }
+
+  Widget _audLabel(String t) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Text(t, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w500)),
+      );
+
+  Widget _audSiNo(String key, String? current, bool disabled) {
+    void toggle(String v) => _setAud(key, current == v ? null : v);
+    return Row(children: [
+      _radioChip('Sí', 'si', current, disabled ? null : toggle),
+      const SizedBox(width: 10),
+      _radioChip('No', 'no', current, disabled ? null : toggle),
+    ]);
+  }
+
+  Widget _audNumber(String key, bool disabled) {
+    return SizedBox(
+      width: 160,
+      child: TextField(
+        controller: _getTextController('aud_$key', _auditoria[key]?.toString() ?? ''),
+        keyboardType: TextInputType.number,
+        enabled: !disabled,
+        onChanged: (v) => _setAud(key, v),
+        decoration: const InputDecoration(isDense: true, border: OutlineInputBorder()),
+        style: const TextStyle(fontSize: 14),
+      ),
+    );
+  }
+
+  Widget _audText(String key, bool disabled) {
+    return TextField(
+      controller: _getTextController('aud_$key', _auditoria[key]?.toString() ?? ''),
+      enabled: !disabled,
+      onChanged: (v) => _setAud(key, v),
+      decoration: const InputDecoration(isDense: true, border: OutlineInputBorder()),
+      style: const TextStyle(fontSize: 14),
+    );
+  }
+
+  Widget _audChips(String key, List<String> opciones, bool disabled) {
+    final selected = _audLista(key);
+    return Wrap(spacing: 8, runSpacing: 8, children: opciones.map((op) {
+      final isSel = selected.contains(op);
+      return GestureDetector(
+        onTap: disabled ? null : () {
+          final nueva = List<String>.from(selected);
+          isSel ? nueva.remove(op) : nueva.add(op);
+          _setAud(key, nueva);
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: isSel ? AppColors.accent : AppColors.border),
+            color: isSel ? AppColors.accentLight : Colors.transparent,
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(isSel ? Icons.check_box : Icons.check_box_outline_blank, size: 18, color: isSel ? AppColors.accent : AppColors.textDisabled),
+            const SizedBox(width: 6),
+            Text(op, style: TextStyle(fontSize: 13, color: isSel ? AppColors.accent : AppColors.textSecondary)),
+          ]),
+        ),
+      );
+    }).toList());
   }
 
   // ═══════════════════════════════════════════════════════════════════════════

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../core/api_client.dart';
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 
@@ -71,6 +73,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (error != null && ref.read(authProvider).lockedUntil != null) {
         _startCountdown();
       }
+    }
+  }
+
+  /// Abre en el navegador la recuperación de contraseña de la plataforma web.
+  Future<void> _abrirRecuperarPassword() async {
+    final uri = Uri.parse('$webBaseUrl/?recuperar=1');
+    var abierto = false;
+    try {
+      abierto = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      abierto = false;
+    }
+    if (!abierto && mounted) {
+      setState(() => _error = 'No se pudo abrir el navegador.');
     }
   }
 
@@ -214,7 +230,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                 ),
 
-                const SizedBox(height: 32),
+                const SizedBox(height: 12),
+
+                // Recuperación de contraseña: abre la web (Tarea 105)
+                TextButton(
+                  onPressed: _isLoading ? null : _abrirRecuperarPassword,
+                  child: const Text(
+                    '¿Has olvidado tu contraseña?',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      decoration: TextDecoration.underline,
+                      decorationColor: Colors.white,
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 20),
                 const Text(
                   'v1.0.0',
                   style: TextStyle(color: AppColors.textSecondary, fontSize: 12),

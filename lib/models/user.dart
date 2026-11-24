@@ -1,5 +1,5 @@
 /// Modelo de usuario autenticado.
-/// En Evora, los "instaladores" tienen rol 'coach' o 'colaborador'.
+/// En Evora, los usuarios de la app tienen rol 'coach', 'colaborador' o 'coordinador'.
 class User {
   final int id;
   final String nombre;
@@ -29,5 +29,6 @@ class User {
         'merchan': merchan,
       };
 
-  bool get isInstalador => perfil == 'coach' || perfil == 'colaborador';
+  bool get isInstalador =>
+      perfil == 'coach' || perfil == 'colaborador' || perfil == 'coordinador';
 }

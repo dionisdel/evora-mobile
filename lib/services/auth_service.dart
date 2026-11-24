@@ -18,7 +18,7 @@ class LoginResponse {
 /// Servicio de autenticación.
 class AuthService {
   /// Autenticar usuario contra la API Evora.
-  /// Valida que el perfil sea coach o colaborador.
+  /// Valida que el perfil sea coach, colaborador o coordinador.
   static Future<LoginResponse> login({
     required String username,
     required String password,
@@ -32,7 +32,7 @@ class AuthService {
       final data = response.data['data'] as Map<String, dynamic>;
       final user = User.fromJson(data['user'] as Map<String, dynamic>);
 
-      if (user.perfil != 'coach' && user.perfil != 'colaborador') {
+      if (!user.isInstalador) {
         throw AuthException('PERFIL_NO_AUTORIZADO');
       }
 
