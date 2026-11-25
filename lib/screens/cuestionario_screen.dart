@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../core/offline_helpers.dart';
+import '../core/secure_storage.dart';
 import '../models/sync_item.dart';
 import '../services/cuestionario_service.dart';
+import '../services/galeria_service.dart';
 import '../services/foto_sync_service.dart';
 import '../services/visita_service.dart';
 import '../theme/app_theme.dart';
@@ -43,11 +46,20 @@ class _CuestionarioScreenState extends State<CuestionarioScreen> {
     'Dermofarm', 'Sensilis', 'Otras',
   ];
 
+  // Fotos por pregunta (Tarea 105, comentario Andrea): admite varias por pregunta.
+  // _fotosLocales: capturadas en este dispositivo; _fotosServidor: ids ya guardadas en la petición.
+  final Map<String, List<String>> _fotosLocales = {};
+  final Map<String, List<int>> _fotosServidor = {};
+  String? _token;
+
   final Map<String, TextEditingController> _textControllers = {};
 
   @override
   void initState() {
     super.initState();
+    SecureStorage.getToken().then((t) {
+      if (mounted) setState(() => _token = t);
+    });
     _loadFicha();
   }
 
@@ -86,6 +98,7 @@ class _CuestionarioScreenState extends State<CuestionarioScreen> {
           // Cargar respuestas previas
           if (response.respuestas != null) {
             _respuestas = Map<String, dynamic>.from(response.respuestas!);
+            _cargarFotosServidor();
           }
         }
       });
@@ -95,6 +108,41 @@ class _CuestionarioScreenState extends State<CuestionarioScreen> {
       setState(() => _error = 'No se pudo cargar el cuestionario. Comprueba tu conexión.');
     } finally {
       setState(() => _isLoading = false);
+    }
+  }
+
+  /// Ids de las fotos ya guardadas en el servidor para cada pregunta (campo 'fotos').
+  void _cargarFotosServidor() {
+    _fotosServidor.clear();
+    _respuestas.forEach((id, r) {
+      if (r is Map && r['fotos'] is List) {
+        final ids = (r['fotos'] as List)
+            .whereType<Map>()
+            .map((f) => int.tryParse(f['id'].toString()))
+            .whereType<int>()
+            .toList();
+        if (ids.isNotEmpty) _fotosServidor[id] = ids;
+      }
+    });
+  }
+
+  int _totalFotos(String preguntaId) =>
+      (_fotosServidor[preguntaId]?.length ?? 0) + (_fotosLocales[preguntaId]?.length ?? 0);
+
+  /// Sincroniza las fotos pendientes y deja cada respuesta de foto con el valor que
+  /// espera el servidor: 'uploaded' si todas subieron, '__pending_upload__' si alguna
+  /// sigue en cola (el servidor no deja cerrar la ficha con fotos sin subir).
+  Future<void> _resolverFotos() async {
+    if (_fotosLocales.isEmpty) return;
+    await FotoSyncService.instance.syncPendientes();
+    final pendientes = await FotoSyncService.instance.tiposPendientes(widget.peticionId);
+    for (final id in _fotosLocales.keys) {
+      if (_fotosLocales[id]!.isEmpty) continue;
+      _respuestas[id] = {
+        'valor': pendientes.contains('cq_$id') ? '__pending_upload__' : 'uploaded',
+        'valor_json': null,
+        'campo_abierto': null,
+      };
     }
   }
 
@@ -125,6 +173,7 @@ class _CuestionarioScreenState extends State<CuestionarioScreen> {
   Future<void> _handleSave({bool showAlert = true}) async {
     setState(() => _isSaving = true);
     try {
+      await _resolverFotos();
       final body = _buildPostBody(validar: false);
       final result = await executeWithOfflineFallback(
         operation: () => CuestionarioService.guardarFicha(widget.peticionId, body),
@@ -162,6 +211,7 @@ class _CuestionarioScreenState extends State<CuestionarioScreen> {
 
     setState(() => _isSaving = true);
     try {
+      await _resolverFotos();
       final body = _buildPostBody(validar: true);
       await executeWithOfflineFallback(
         operation: () => CuestionarioService.guardarFicha(widget.peticionId, body),
@@ -492,45 +542,74 @@ class _CuestionarioScreenState extends State<CuestionarioScreen> {
   }
 
   Widget _buildFoto(String id, bool disabled) {
-    final val = _getRespVal(id);
-    final hasPhoto = val != null && val.isNotEmpty;
+    final locales = _fotosLocales[id] ?? const <String>[];
+    final servidor = _fotosServidor[id] ?? const <int>[];
+    final total = locales.length + servidor.length;
+    final hasPhoto = total > 0;
+    final headers = {'Authorization': 'Bearer ${_token ?? ''}'};
 
-    return GestureDetector(
-      onTap: disabled ? null : () => _pickAndUploadPhoto(id),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: hasPhoto ? const Color(0xFFf0fdf4) : AppColors.background,
+    Widget miniatura(Widget img) => ClipRRect(
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: hasPhoto ? AppColors.success : AppColors.border),
-        ),
-        child: Row(children: [
-          Icon(
-            hasPhoto ? Icons.check_circle : Icons.camera_alt_outlined,
-            color: hasPhoto ? AppColors.success : AppColors.accent,
-            size: 28,
+          child: SizedBox(width: 72, height: 72, child: img),
+        );
+    const roto = Center(child: Icon(Icons.broken_image_outlined, color: AppColors.textDisabled));
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (hasPhoto) ...[
+        Row(children: [
+          const Icon(Icons.check_circle, color: AppColors.success, size: 20),
+          const SizedBox(width: 6),
+          Text(
+            total == 1 ? '1 foto' : '$total fotos',
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.success),
           ),
-          const SizedBox(width: 12),
-          Expanded(child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                hasPhoto ? 'Foto capturada' : 'Tomar foto',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: hasPhoto ? AppColors.success : AppColors.textPrimary,
-                ),
-              ),
-              if (!hasPhoto)
-                const Text('Pulsa para abrir cámara o galería', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
-            ],
-          )),
-          if (!disabled)
-            Icon(Icons.chevron_right, color: AppColors.textDisabled, size: 20),
         ]),
-      ),
-    );
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final fid in servidor)
+            miniatura(Image.network(
+              GaleriaService.getThumbUrl(fid),
+              headers: headers,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => roto,
+            )),
+          for (final path in locales)
+            miniatura(Image.file(
+              File(path),
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.check, color: AppColors.success)),
+            )),
+        ]),
+        const SizedBox(height: 10),
+      ],
+      if (!disabled)
+        GestureDetector(
+          onTap: () => _pickAndUploadPhoto(id),
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.background,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(children: [
+              const Icon(Icons.add_a_photo_outlined, color: AppColors.accent, size: 26),
+              const SizedBox(width: 12),
+              Expanded(child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    hasPhoto ? 'Añadir otra foto' : 'Tomar foto',
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textPrimary),
+                  ),
+                  const Text('Pulsa para abrir cámara o galería', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                ],
+              )),
+              const Icon(Icons.chevron_right, color: AppColors.textDisabled, size: 20),
+            ]),
+          ),
+        ),
+    ]);
   }
 
   Future<void> _pickAndUploadPhoto(String preguntaId) async {
@@ -558,31 +637,30 @@ class _CuestionarioScreenState extends State<CuestionarioScreen> {
       final picked = await picker.pickImage(source: source, maxWidth: 1920, imageQuality: 80);
       if (picked == null) return;
 
-      // Guardar local + encolar para subida (offline-first)
-      final localPath = await FotoSyncService.instance.guardarYEncolar(
+      // Guardar local + subir (o encolar si no hay conexión). El tipo es cq_<pregunta>,
+      // igual que en la web, para que la foto quede enlazada a su pregunta.
+      final res = await FotoSyncService.instance.guardarYEncolar(
         imagePath: picked.path,
         peticionId: widget.peticionId,
-        tipo: _getFotoTipo(preguntaId),
+        tipo: 'cq_$preguntaId',
         nombre: '${preguntaId}_${DateTime.now().millisecondsSinceEpoch}.jpg',
       );
 
       setState(() {
-        _respuestas[preguntaId] = {'valor': localPath, 'valor_json': null, 'campo_abierto': null};
+        (_fotosLocales[preguntaId] ??= []).add(res.path);
+        _respuestas[preguntaId] = {
+          'valor': res.subida ? 'uploaded' : '__pending_upload__',
+          'valor_json': null,
+          'campo_abierto': null,
+        };
         _hasChanges = true;
       });
-      _showSnackBar('Foto capturada. Se subirá automáticamente.');
+      _showSnackBar(res.subida
+          ? 'Foto subida. Puedes añadir más.'
+          : 'Foto guardada. Se subirá cuando haya conexión.');
     } catch (e) {
       debugPrint('[Foto] Error: $e');
       _showSnackBar('Error al capturar la foto', isError: true);
-    }
-  }
-
-  String _getFotoTipo(String preguntaId) {
-    switch (preguntaId) {
-      case 'F001': return 'foto_instalacion';
-      case 'F002': return 'foto_albaran';
-      case 'F003': return 'foto_kit_visibilidad';
-      default: return 'foto_visita';
     }
   }
 

@@ -42,9 +42,18 @@ class FotoSyncService {
     _retryTimer = Timer.periodic(_retryInterval, (_) => syncPendientes());
   }
 
-  /// Guardar foto localmente y encolar para subida.
-  /// Retorna el path local de la foto.
-  Future<String> guardarYEncolar({
+  /// Tipos de foto (p. ej. `cq_P010`) que siguen pendientes de subir para una petición.
+  Future<Set<String>> tiposPendientes(int peticionId) async {
+    final queue = await _getQueue();
+    return queue
+        .where((i) => i['peticion_id'] == peticionId)
+        .map((i) => i['tipo'].toString())
+        .toSet();
+  }
+
+  /// Guardar foto localmente, intentar subirla y, si falla, dejarla en cola.
+  /// Devuelve el path local y si la subida ya se completó.
+  Future<({String path, bool subida})> guardarYEncolar({
     required String imagePath,
     required int peticionId,
     required String tipo,
@@ -73,10 +82,18 @@ class FotoSyncService {
     };
     await _addToQueue(item);
 
-    // Intentar subir inmediatamente (no bloquea)
-    _tryUploadSingle(item);
+    // Intentar subir ahora y esperar el resultado: así la pantalla sabe si la foto
+    // ya está en el servidor (la respuesta se marca "uploaded") o sigue pendiente.
+    final subida = await _tryUploadSingle(item);
+    if (subida) await _removeFromQueue(destPath);
 
-    return destPath;
+    return (path: destPath, subida: subida);
+  }
+
+  Future<void> _removeFromQueue(String localPath) async {
+    final queue = await _getQueue();
+    queue.removeWhere((i) => i['local_path'] == localPath);
+    await _saveQueue(queue);
   }
 
   /// Sincronizar todas las fotos pendientes.
