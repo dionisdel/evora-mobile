@@ -552,7 +552,7 @@ class _CuestionarioScreenState extends State<CuestionarioScreen> {
           borderRadius: BorderRadius.circular(8),
           child: SizedBox(width: 72, height: 72, child: img),
         );
-    const roto = Center(child: Icon(Icons.broken_image_outlined, color: AppColors.textDisabled));
+    const roto = Center(child: Icon(Icons.error_outline, color: AppColors.textDisabled));
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (hasPhoto) ...[
@@ -577,7 +577,7 @@ class _CuestionarioScreenState extends State<CuestionarioScreen> {
             miniatura(Image.file(
               File(path),
               fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.check, color: AppColors.success)),
+              errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.check_circle, color: AppColors.success)),
             )),
         ]),
         const SizedBox(height: 10),
@@ -593,7 +593,7 @@ class _CuestionarioScreenState extends State<CuestionarioScreen> {
               border: Border.all(color: AppColors.border),
             ),
             child: Row(children: [
-              const Icon(Icons.add_a_photo_outlined, color: AppColors.accent, size: 26),
+              const Icon(Icons.camera_alt_outlined, color: AppColors.accent, size: 26),
               const SizedBox(width: 12),
               Expanded(child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
