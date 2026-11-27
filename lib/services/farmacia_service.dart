@@ -4,6 +4,9 @@ import '../models/farmacia.dart';
 
 /// Parámetros de búsqueda de farmacias.
 class BusquedaParams {
+  /// Búsqueda libre: cada palabra se busca en nombre, id, dirección, población,
+  /// provincia, CP y teléfono.
+  final String? texto;
   final String? externalId;
   final String? nombre;
   final String? direccion;
@@ -11,6 +14,7 @@ class BusquedaParams {
   final String? provincia;
 
   const BusquedaParams({
+    this.texto,
     this.externalId,
     this.nombre,
     this.direccion,
@@ -20,6 +24,7 @@ class BusquedaParams {
 
   Map<String, dynamic> toQueryParams() {
     final params = <String, dynamic>{};
+    if (texto?.trim().isNotEmpty == true) params['q'] = texto!.trim();
     if (externalId?.isNotEmpty == true) params['external_id'] = externalId;
     if (nombre?.isNotEmpty == true) params['nombre'] = nombre;
     if (direccion?.isNotEmpty == true) params['direccion'] = direccion;

@@ -634,30 +634,53 @@ class _CuestionarioScreenState extends State<CuestionarioScreen> {
 
     try {
       final picker = ImagePicker();
-      final picked = await picker.pickImage(source: source, maxWidth: 1920, imageQuality: 80);
-      if (picked == null) return;
+      // Cámara: una foto. Galería: selección MÚLTIPLE (Tarea 105, comentario Andrea).
+      final List<XFile> picked;
+      if (source == ImageSource.gallery) {
+        picked = await picker.pickMultiImage(maxWidth: 1920, imageQuality: 80);
+      } else {
+        final foto = await picker.pickImage(source: source, maxWidth: 1920, imageQuality: 80);
+        picked = foto == null ? <XFile>[] : [foto];
+      }
+      if (picked.isEmpty) return;
 
-      // Guardar local + subir (o encolar si no hay conexión). El tipo es cq_<pregunta>,
-      // igual que en la web, para que la foto quede enlazada a su pregunta.
-      final res = await FotoSyncService.instance.guardarYEncolar(
-        imagePath: picked.path,
-        peticionId: widget.peticionId,
-        tipo: 'cq_$preguntaId',
-        nombre: '${preguntaId}_${DateTime.now().millisecondsSinceEpoch}.jpg',
-      );
+      if (picked.length > 1) _showSnackBar('Subiendo ${picked.length} fotos...');
 
+      var subidas = 0;
+      var pendientes = 0;
+      for (var i = 0; i < picked.length; i++) {
+        // Guardar local + subir (o encolar si no hay conexión). El tipo es cq_<pregunta>,
+        // igual que en la web, para que la foto quede enlazada a su pregunta.
+        final res = await FotoSyncService.instance.guardarYEncolar(
+          imagePath: picked[i].path,
+          peticionId: widget.peticionId,
+          tipo: 'cq_$preguntaId',
+          nombre: '${preguntaId}_${DateTime.now().millisecondsSinceEpoch}_$i.jpg',
+        );
+        res.subida ? subidas++ : pendientes++;
+
+        if (!mounted) return;
+        setState(() {
+          (_fotosLocales[preguntaId] ??= []).add(res.path);
+          _hasChanges = true;
+        });
+      }
+
+      // La respuesta queda como 'uploaded' solo si no hay fotos de esta pregunta en cola.
+      final enCola = await FotoSyncService.instance.tiposPendientes(widget.peticionId);
+      if (!mounted) return;
       setState(() {
-        (_fotosLocales[preguntaId] ??= []).add(res.path);
         _respuestas[preguntaId] = {
-          'valor': res.subida ? 'uploaded' : '__pending_upload__',
+          'valor': enCola.contains('cq_$preguntaId') ? '__pending_upload__' : 'uploaded',
           'valor_json': null,
           'campo_abierto': null,
         };
-        _hasChanges = true;
       });
-      _showSnackBar(res.subida
-          ? 'Foto subida. Puedes añadir más.'
-          : 'Foto guardada. Se subirá cuando haya conexión.');
+
+      final total = subidas + pendientes;
+      _showSnackBar(pendientes == 0
+          ? (total == 1 ? 'Foto subida. Puedes añadir más.' : '$total fotos subidas.')
+          : 'Fotos guardadas ($subidas subidas, $pendientes pendientes). Las pendientes se subirán cuando haya conexión.');
     } catch (e) {
       debugPrint('[Foto] Error: $e');
       _showSnackBar('Error al capturar la foto', isError: true);

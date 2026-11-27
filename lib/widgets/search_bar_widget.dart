@@ -23,31 +23,41 @@ class _SearchBarWidgetState extends State<SearchBarWidget> {
   String _filterPoblacion = '';
   String _filterProvincia = '';
 
+  // Controladores estables de los filtros avanzados (antes se recreaban en cada rebuild).
+  final _extCtrl = TextEditingController();
+  final _dirCtrl = TextEditingController();
+  final _pobCtrl = TextEditingController();
+  final _provCtrl = TextEditingController();
+
   @override
   void dispose() {
+    _extCtrl.dispose();
+    _dirCtrl.dispose();
+    _pobCtrl.dispose();
+    _provCtrl.dispose();
     _controller.dispose();
     _debounce?.cancel();
     super.dispose();
   }
 
+  // Búsqueda libre (Tarea 105, comentario Andrea): el texto se busca en TODOS los campos
+  // (nombre, id, dirección, población, provincia, CP, teléfono). Antes solo buscaba por
+  // nombre, aunque el texto de ayuda decía "Nombre, dirección, población...".
   void _onTextChanged(String text) {
     _debounce?.cancel();
-    if (text.length >= 3) {
-      _debounce = Timer(const Duration(milliseconds: 400), () {
-        // Detectar si parece un external_id
-        final isId = RegExp(r'^[A-Z]{2,4}-?\d').hasMatch(text.toUpperCase());
-        if (isId) {
-          widget.onSearch(BusquedaParams(externalId: text));
-        } else {
-          widget.onSearch(BusquedaParams(nombre: text));
-        }
-      });
+    final t = text.trim();
+    if (t.isEmpty) {
+      // Borrar el texto vuelve a la lista completa (respetando los filtros avanzados).
+      _debounce = Timer(const Duration(milliseconds: 300), _applyFilters);
+    } else if (t.length >= 2) {
+      _debounce = Timer(const Duration(milliseconds: 400), _applyFilters);
     }
   }
 
   void _applyFilters() {
+    final t = _controller.text.trim();
     widget.onSearch(BusquedaParams(
-      nombre: _controller.text.length >= 3 ? _controller.text : null,
+      texto: t.length >= 2 ? t : null,
       externalId: _filterExternalId.isNotEmpty ? _filterExternalId : null,
       direccion: _filterDireccion.isNotEmpty ? _filterDireccion : null,
       poblacion: _filterPoblacion.isNotEmpty ? _filterPoblacion : null,
@@ -57,6 +67,10 @@ class _SearchBarWidgetState extends State<SearchBarWidget> {
 
   void _clear() {
     _controller.clear();
+    _extCtrl.clear();
+    _dirCtrl.clear();
+    _pobCtrl.clear();
+    _provCtrl.clear();
     setState(() {
       _filterExternalId = '';
       _filterDireccion = '';
@@ -67,10 +81,10 @@ class _SearchBarWidgetState extends State<SearchBarWidget> {
   }
 
   bool get _hasActiveFilters =>
-      _filterExternalId.length >= 3 ||
-      _filterDireccion.length >= 3 ||
-      _filterPoblacion.length >= 3 ||
-      _filterProvincia.length >= 3;
+      _filterExternalId.isNotEmpty ||
+      _filterDireccion.isNotEmpty ||
+      _filterPoblacion.isNotEmpty ||
+      _filterProvincia.isNotEmpty;
 
   @override
   Widget build(BuildContext context) {
@@ -94,13 +108,12 @@ class _SearchBarWidgetState extends State<SearchBarWidget> {
                   child: TextField(
                     controller: _controller,
                     onChanged: _onTextChanged,
-                    onSubmitted: (text) {
-                      if (text.length >= 3) {
-                        widget.onSearch(BusquedaParams(nombre: text));
-                      }
+                    onSubmitted: (_) {
+                      _debounce?.cancel();
+                      _applyFilters();
                     },
                     decoration: const InputDecoration(
-                      hintText: 'Nombre, dirección, población...',
+                      hintText: 'Nombre, ID, dirección, población...',
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
@@ -154,28 +167,28 @@ class _SearchBarWidgetState extends State<SearchBarWidget> {
                     children: [
                       _FilterInput(
                         label: 'External ID',
-                        value: _filterExternalId,
+                        controller: _extCtrl,
                         placeholder: 'EXT-...',
                         onChanged: (v) => setState(() => _filterExternalId = v),
                       ),
                       const SizedBox(height: 8),
                       _FilterInput(
                         label: 'Dirección',
-                        value: _filterDireccion,
+                        controller: _dirCtrl,
                         placeholder: 'Calle, número...',
                         onChanged: (v) => setState(() => _filterDireccion = v),
                       ),
                       const SizedBox(height: 8),
                       _FilterInput(
                         label: 'Población',
-                        value: _filterPoblacion,
+                        controller: _pobCtrl,
                         placeholder: 'Ciudad...',
                         onChanged: (v) => setState(() => _filterPoblacion = v),
                       ),
                       const SizedBox(height: 8),
                       _FilterInput(
                         label: 'Provincia',
-                        value: _filterProvincia,
+                        controller: _provCtrl,
                         placeholder: 'Provincia...',
                         onChanged: (v) => setState(() => _filterProvincia = v),
                       ),
@@ -203,13 +216,13 @@ class _SearchBarWidgetState extends State<SearchBarWidget> {
 
 class _FilterInput extends StatelessWidget {
   final String label;
-  final String value;
+  final TextEditingController controller;
   final String placeholder;
   final ValueChanged<String> onChanged;
 
   const _FilterInput({
     required this.label,
-    required this.value,
+    required this.controller,
     required this.placeholder,
     required this.onChanged,
   });
@@ -230,8 +243,7 @@ class _FilterInput extends StatelessWidget {
         const SizedBox(height: 4),
         TextField(
           onChanged: onChanged,
-          controller: TextEditingController(text: value)
-            ..selection = TextSelection.collapsed(offset: value.length),
+          controller: controller,
           decoration: InputDecoration(
             hintText: placeholder,
             filled: true,
